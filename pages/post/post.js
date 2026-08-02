@@ -1,9 +1,7 @@
 // pages/post/post.js
-const { mockPublishFeed } = require('../../utils/api')
+const feedStore = require('../../utils/feedStore')
+const session = require('../../utils/sessionStore')
 const { sportTypes, chooseImage, showToast, showConfirm } = require('../../utils/util')
-const { checkLogin, requireLogin } = require('../../utils/auth')
-
-const app = getApp()
 
 Page({
   data: {
@@ -17,10 +15,6 @@ Page({
     isLoggedIn: false
   },
 
-  onLoad() {
-    this.checkLoginStatus()
-  },
-
   onShow() {
     // 设置自定义 tabBar 选中状态
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
@@ -28,33 +22,39 @@ Page({
         selected: 1
       })
     }
+    // tab 页的 onShow 已覆盖首次进入与每次切入，登录校验只在这里做一次，避免与 onLoad 重复弹窗
     this.checkLoginStatus()
   },
 
   // 检查登录状态
   checkLoginStatus() {
-    const isLoggedIn = checkLogin()
+    const isLoggedIn = session.isLoggedIn()
     this.setData({ isLoggedIn })
-    
-    if (!isLoggedIn) {
-      wx.showModal({
-        title: '提示',
-        content: '请先登录后再发布动态',
-        confirmText: '去登录',
-        cancelText: '取消',
-        success: (res) => {
-          if (res.confirm) {
-            wx.navigateTo({
-              url: '/pages/login/login'
-            })
-          } else {
-            wx.switchTab({
-              url: '/pages/feed/feed'
-            })
-          }
+
+    // 已登录，或拦截弹窗已在展示中，都不再重复弹
+    if (isLoggedIn || this.loginModalShown) return
+
+    this.loginModalShown = true
+    wx.showModal({
+      title: '提示',
+      content: '请先登录后再发布动态',
+      confirmText: '去登录',
+      cancelText: '取消',
+      success: (res) => {
+        if (res.confirm) {
+          wx.navigateTo({
+            url: '/pages/login/login'
+          })
+        } else {
+          wx.switchTab({
+            url: '/pages/feed/feed'
+          })
         }
-      })
-    }
+      },
+      complete: () => {
+        this.loginModalShown = false
+      }
+    })
   },
 
   // 内容输入
@@ -142,7 +142,7 @@ Page({
   // 发布动态
   async handleSubmit() {
     if (!this.data.isLoggedIn) {
-      requireLogin()
+      session.requireLogin()
       return
     }
 
@@ -152,7 +152,7 @@ Page({
     this.setData({ isSubmitting: true })
 
     try {
-      const userInfo = app.globalData.userInfo
+      const userInfo = session.getCurrentUser() || {}
       const postData = {
         content: this.data.content.trim(),
         images: this.data.images,
@@ -165,31 +165,27 @@ Page({
         }
       }
 
-      const result = await mockPublishFeed(postData)
+      // 经由 store 发布，发布成功后 store 会广播通知列表页刷新
+      await feedStore.publishFeed(postData)
 
-      if (result.code === 0) {
-        wx.showToast({
-          title: '发布成功',
-          icon: 'success'
+      wx.showToast({
+        title: '发布成功',
+        icon: 'success'
+      })
+
+      // 清空表单
+      this.setData({
+        content: '',
+        images: [],
+        selectedSportType: null
+      })
+
+      // 延迟跳转到动态列表
+      setTimeout(() => {
+        wx.switchTab({
+          url: '/pages/feed/feed'
         })
-
-        // 标记需要刷新列表
-        wx.setStorageSync('needRefreshFeed', true)
-
-        // 清空表单
-        this.setData({
-          content: '',
-          images: [],
-          selectedSportType: null
-        })
-
-        // 延迟跳转到动态列表
-        setTimeout(() => {
-          wx.switchTab({
-            url: '/pages/feed/feed'
-          })
-        }, 1500)
-      }
+      }, 1500)
     } catch (error) {
       console.error('发布失败:', error)
       showToast('发布失败，请重试')

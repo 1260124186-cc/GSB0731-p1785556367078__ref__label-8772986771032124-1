@@ -1,9 +1,7 @@
 // pages/profile/profile.js
-const { getUserPublishedFeeds } = require('../../utils/api')
-const { logout, checkLogin } = require('../../utils/auth')
+const feedStore = require('../../utils/feedStore')
+const session = require('../../utils/sessionStore')
 const { relativeTime, showConfirm } = require('../../utils/util')
-
-const app = getApp()
 
 Page({
   data: {
@@ -42,58 +40,55 @@ Page({
     }
     this.checkLoginStatus()
     if (this.data.isLoggedIn) {
-      this.loadMyFeeds()
-      this.loadUserStats()
+      this.loadMyFeedsAndStats()
     }
   },
 
   // 检查登录状态
   checkLoginStatus() {
-    const isLoggedIn = checkLogin()
-    const userInfo = app.globalData.userInfo
-    
+    const isLoggedIn = session.isLoggedIn()
+    const userInfo = session.getCurrentUser()
+
     this.setData({
       isLoggedIn,
       userInfo: isLoggedIn ? userInfo : null
     })
   },
 
-  // 加载用户统计
-  loadUserStats() {
-    const userFeeds = getUserPublishedFeeds()
-    // 计算真实的统计数据
-    let totalLikes = 0
-    userFeeds.forEach(feed => {
-      totalLikes += feed.likeCount || 0
-    })
-    
-    this.setData({
-      stats: {
-        feedCount: userFeeds.length,
-        likeCount: totalLikes,
-        followCount: 0
-      }
-    })
-  },
-
-  // 加载我的动态 - 使用用户发布的动态
-  loadMyFeeds() {
+  // 加载我的动态与统计（同一份数据源，一次拉取算出两者）
+  async loadMyFeedsAndStats() {
     this.setData({ isLoading: true })
 
-    // 获取用户发布的动态
-    const userFeeds = getUserPublishedFeeds()
-    
-    // 只显示最近3条
-    const myFeeds = userFeeds.slice(0, 3).map(item => ({
-      ...item,
-      createTimeText: relativeTime(item.createTime),
-      author: item.author || this.data.userInfo
-    }))
+    try {
+      const result = await feedStore.loadUserFeeds()
+      const userFeeds = result.list
 
-    this.setData({
-      myFeeds,
-      isLoading: false
-    })
+      // 统计数据
+      let totalLikes = 0
+      userFeeds.forEach(feed => {
+        totalLikes += feed.likeCount || 0
+      })
+
+      // 只显示最近3条
+      const myFeeds = userFeeds.slice(0, 3).map(item => ({
+        ...item,
+        createTimeText: relativeTime(item.createTime),
+        author: item.author || this.data.userInfo
+      }))
+
+      this.setData({
+        myFeeds,
+        stats: {
+          feedCount: userFeeds.length,
+          likeCount: totalLikes,
+          followCount: 0
+        },
+        isLoading: false
+      })
+    } catch (error) {
+      console.error('加载个人中心数据失败:', error)
+      this.setData({ isLoading: false })
+    }
   },
 
   // 跳转到登录页
@@ -107,10 +102,8 @@ Page({
   goToDetail(e) {
     const index = e.currentTarget.dataset.index
     const feed = this.data.myFeeds[index]
-    // 存储动态数据到 storage，供详情页读取
-    wx.setStorageSync('currentFeedDetail', feed)
     wx.navigateTo({
-      url: `/pages/detail/detail?id=${feed.id}&fromMyFeeds=true`
+      url: `/pages/detail/detail?id=${feed.id}`
     })
   },
 
@@ -169,7 +162,8 @@ Page({
   async handleLogout() {
     const confirmed = await showConfirm('确定要退出登录吗？')
     if (confirmed) {
-      await logout()
+      // session.logout 会联动清理数据源里的用户动态数据
+      await session.logout()
       this.setData({
         isLoggedIn: false,
         userInfo: null,
@@ -191,9 +185,9 @@ Page({
   // 下拉刷新
   onPullDownRefresh() {
     if (this.data.isLoggedIn) {
-      this.loadUserStats()
-      this.loadMyFeeds()
+      this.loadMyFeedsAndStats().then(() => wx.stopPullDownRefresh())
+    } else {
+      wx.stopPullDownRefresh()
     }
-    wx.stopPullDownRefresh()
   }
 })

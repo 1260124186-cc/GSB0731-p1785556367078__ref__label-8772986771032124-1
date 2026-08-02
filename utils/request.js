@@ -103,16 +103,9 @@ function request(options) {
 
 // 处理未授权情况
 function handleUnauthorized() {
-  app.clearLoginInfo()
-  wx.showToast({
-    title: '登录已过期，请重新登录',
-    icon: 'none'
-  })
-  setTimeout(() => {
-    wx.navigateTo({
-      url: '/pages/login/login'
-    })
-  }, 1500)
+  // 统一交给会话层：清理登录态 + 广播清理用户数据 + 跳转登录。
+  // 延迟 require 避免 request <- api <- feedService <- feedStore <- sessionStore 的循环依赖。
+  require('./sessionStore').handleUnauthorized()
 }
 
 // GET请求

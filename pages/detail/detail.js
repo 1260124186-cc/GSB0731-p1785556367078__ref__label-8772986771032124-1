@@ -1,9 +1,7 @@
 // pages/detail/detail.js
-const { mockGetFeedDetail, mockGetComments, mockToggleLike, mockAddComment, updateUserPublishedFeed } = require('../../utils/api')
+const feedStore = require('../../utils/feedStore')
+const session = require('../../utils/sessionStore')
 const { relativeTime, showToast } = require('../../utils/util')
-const { checkLogin, requireLogin } = require('../../utils/auth')
-
-const app = getApp()
 
 Page({
   data: {
@@ -16,23 +14,16 @@ Page({
     isLoadingComments: false,
     isLiking: false,
     isLoggedIn: false,
-    
+
     // 评论输入
     commentText: '',
     showCommentInput: false,
-    inputFocus: false,
-    
-    // 记录是否有数据变更，用于同步回列表
-    hasDataChanged: false,
-    originalLikeCount: 0,
-    originalCommentCount: 0
+    inputFocus: false
   },
 
   onLoad(options) {
     const feedId = options.id
-    const fromMyFeeds = options.fromMyFeeds === 'true'
-    const fromList = options.fromList === 'true'
-    
+
     if (!feedId) {
       showToast('动态不存在')
       setTimeout(() => wx.navigateBack(), 1500)
@@ -41,74 +32,43 @@ Page({
 
     this.setData({
       feedId,
-      isLoggedIn: checkLogin()
+      isLoggedIn: session.isLoggedIn()
     })
 
-    // 如果是从列表或我的动态进入，优先使用 storage 中的数据
-    if (fromMyFeeds || fromList) {
-      const cachedFeed = wx.getStorageSync('currentFeedDetail')
-      if (cachedFeed && cachedFeed.id === feedId) {
-        this.setData({
-          feedDetail: {
-            ...cachedFeed,
-            createTimeText: relativeTime(cachedFeed.createTime)
-          }
-        })
-        wx.removeStorageSync('currentFeedDetail')
-        this.loadComments()
-        return
-      }
+    // 优先用数据源里已有的实体即时渲染，避免白屏
+    const cached = feedStore.getFeed(feedId)
+    if (cached) {
+      this.setData({
+        feedDetail: {
+          ...cached,
+          createTimeText: relativeTime(cached.createTime)
+        }
+      })
     }
 
     this.loadFeedDetail()
-    this.loadComments()
+    this.loadComments(true)
   },
 
   onShow() {
     this.setData({
-      isLoggedIn: checkLogin()
+      isLoggedIn: session.isLoggedIn()
     })
-  },
-
-  // 页面卸载时同步数据到列表
-  onUnload() {
-    if (this.data.hasDataChanged && this.data.feedDetail) {
-      const changedData = {
-        id: this.data.feedId,
-        isLiked: this.data.feedDetail.isLiked,
-        likeCount: this.data.feedDetail.likeCount,
-        commentCount: this.data.comments.length
-      }
-      
-      // 存储变更的数据，供列表页读取
-      wx.setStorageSync('feedDetailChanged', changedData)
-      // 标记需要刷新列表
-      wx.setStorageSync('needSyncFeedData', true)
-      
-      // 同步更新用户发布的动态数据
-      updateUserPublishedFeed(this.data.feedId, {
-        isLiked: changedData.isLiked,
-        likeCount: changedData.likeCount,
-        commentCount: changedData.commentCount
-      })
-    }
   },
 
   // 加载动态详情
   async loadFeedDetail() {
     try {
-      const result = await mockGetFeedDetail(this.data.feedId)
-      if (result.code === 0) {
-        this.setData({
-          feedDetail: {
-            ...result.data,
-            createTimeText: relativeTime(result.data.createTime)
-          }
-        })
-      }
+      const feed = await feedStore.loadFeedDetail(this.data.feedId)
+      this.setData({
+        feedDetail: {
+          ...feed,
+          createTimeText: relativeTime(feed.createTime)
+        }
+      })
     } catch (error) {
       console.error('加载详情失败:', error)
-      showToast('加载失败')
+      if (!this.data.feedDetail) showToast('加载失败')
     }
   },
 
@@ -121,34 +81,33 @@ Page({
 
     try {
       const page = isRefresh ? 1 : this.data.commentPage
-      const result = await mockGetComments(this.data.feedId, {
+      const result = await feedStore.loadComments(this.data.feedId, {
         page,
         pageSize: this.data.commentPageSize
       })
 
-      if (result.code === 0) {
-        const comments = result.data.list.map(item => ({
-          ...item,
-          createTimeText: relativeTime(item.createTime)
-        }))
+      const comments = result.list.map(item => ({
+        ...item,
+        createTimeText: relativeTime(item.createTime)
+      }))
 
-        if (isRefresh) {
-          this.setData({
-            comments,
-            commentPage: 2,
-            hasMoreComments: result.data.hasMore
-          })
-        } else {
-          this.setData({
-            comments: [...this.data.comments, ...comments],
-            commentPage: page + 1,
-            hasMoreComments: result.data.hasMore
-          })
-        }
+      const patch = {
+        commentPage: page + 1,
+        hasMoreComments: result.hasMore,
+        isLoadingComments: false
       }
+      if (isRefresh) {
+        patch.comments = comments
+      } else {
+        patch.comments = [...this.data.comments, ...comments]
+      }
+      // 评论总数以服务端权威值为准，保证与列表页一致
+      if (this.data.feedDetail && typeof result.total === 'number') {
+        patch['feedDetail.commentCount'] = result.total
+      }
+      this.setData(patch)
     } catch (error) {
       console.error('加载评论失败:', error)
-    } finally {
       this.setData({ isLoadingComments: false })
     }
   },
@@ -163,24 +122,21 @@ Page({
   // 点赞/取消点赞
   async handleLike() {
     if (!this.data.isLoggedIn) {
-      requireLogin()
+      session.requireLogin()
       return
     }
 
     if (this.data.isLiking) return
 
-    const feed = this.data.feedDetail
     this.setData({ isLiking: true })
 
     try {
-      const result = await mockToggleLike(feed.id, feed.isLiked)
-      if (result.code === 0) {
-        this.setData({
-          'feedDetail.isLiked': !feed.isLiked,
-          'feedDetail.likeCount': feed.isLiked ? feed.likeCount - 1 : feed.likeCount + 1,
-          hasDataChanged: true
-        })
-      }
+      // store 写入服务端权威值并广播回列表页
+      const feed = await feedStore.toggleLike(this.data.feedId)
+      this.setData({
+        'feedDetail.isLiked': feed.isLiked,
+        'feedDetail.likeCount': feed.likeCount
+      })
     } catch (error) {
       console.error('点赞失败:', error)
     } finally {
@@ -191,7 +147,7 @@ Page({
   // 显示评论输入框
   showCommentInput() {
     if (!this.data.isLoggedIn) {
-      requireLogin()
+      session.requireLogin()
       return
     }
 
@@ -225,26 +181,23 @@ Page({
     }
 
     try {
-      const result = await mockAddComment(this.data.feedId, { content })
-      if (result.code === 0) {
-        // 添加到评论列表头部
-        const newComment = {
-          ...result.data,
-          createTimeText: relativeTime(result.data.createTime)
-        }
-        
-        const newComments = [newComment, ...this.data.comments]
-        this.setData({
-          comments: newComments,
-          commentText: '',
-          showCommentInput: false,
-          inputFocus: false,
-          'feedDetail.commentCount': newComments.length,
-          hasDataChanged: true
-        })
-
-        showToast('评论成功')
+      const author = session.getCurrentUser() || undefined
+      const result = await feedStore.addComment(this.data.feedId, { content, author })
+      const newComment = {
+        ...result.comment,
+        createTimeText: relativeTime(result.comment.createTime)
       }
+
+      this.setData({
+        comments: [newComment, ...this.data.comments],
+        commentText: '',
+        showCommentInput: false,
+        inputFocus: false,
+        // 使用服务端权威评论数，避免用「已加载条数」导致列表页数字不一致
+        'feedDetail.commentCount': result.commentCount
+      })
+
+      showToast('评论成功')
     } catch (error) {
       console.error('评论失败:', error)
       showToast('评论失败')
