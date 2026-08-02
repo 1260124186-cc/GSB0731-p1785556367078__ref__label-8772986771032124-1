@@ -104,6 +104,8 @@ function request(options) {
 // 处理未授权情况
 function handleUnauthorized() {
   app.clearLoginInfo()
+  // 令牌过期后清空数据层中的用户动态数据（延迟加载，避免与 feedStore 循环依赖）
+  require('./feedStore').clearAll()
   wx.showToast({
     title: '登录已过期，请重新登录',
     icon: 'none'

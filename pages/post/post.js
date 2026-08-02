@@ -1,5 +1,5 @@
 // pages/post/post.js
-const { mockPublishFeed } = require('../../utils/api')
+const feedStore = require('../../utils/feedStore')
 const { sportTypes, chooseImage, showToast, showConfirm } = require('../../utils/util')
 const { checkLogin, requireLogin } = require('../../utils/auth')
 
@@ -165,31 +165,28 @@ Page({
         }
       }
 
-      const result = await mockPublishFeed(postData)
+      // 发布成功后数据层会通知各列表页刷新
+      const newFeed = await feedStore.publishFeed(postData)
+      if (!newFeed) return // 会话已失效，结果作废
 
-      if (result.code === 0) {
-        wx.showToast({
-          title: '发布成功',
-          icon: 'success'
+      wx.showToast({
+        title: '发布成功',
+        icon: 'success'
+      })
+
+      // 清空表单
+      this.setData({
+        content: '',
+        images: [],
+        selectedSportType: null
+      })
+
+      // 延迟跳转到动态列表
+      setTimeout(() => {
+        wx.switchTab({
+          url: '/pages/feed/feed'
         })
-
-        // 标记需要刷新列表
-        wx.setStorageSync('needRefreshFeed', true)
-
-        // 清空表单
-        this.setData({
-          content: '',
-          images: [],
-          selectedSportType: null
-        })
-
-        // 延迟跳转到动态列表
-        setTimeout(() => {
-          wx.switchTab({
-            url: '/pages/feed/feed'
-          })
-        }, 1500)
-      }
+      }, 1500)
     } catch (error) {
       console.error('发布失败:', error)
       showToast('发布失败，请重试')

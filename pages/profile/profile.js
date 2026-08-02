@@ -1,5 +1,5 @@
 // pages/profile/profile.js
-const { getUserPublishedFeeds } = require('../../utils/api')
+const feedStore = require('../../utils/feedStore')
 const { logout, checkLogin } = require('../../utils/auth')
 const { relativeTime, showConfirm } = require('../../utils/util')
 
@@ -59,41 +59,43 @@ Page({
   },
 
   // 加载用户统计
-  loadUserStats() {
-    const userFeeds = getUserPublishedFeeds()
-    // 计算真实的统计数据
-    let totalLikes = 0
-    userFeeds.forEach(feed => {
-      totalLikes += feed.likeCount || 0
-    })
-    
-    this.setData({
-      stats: {
-        feedCount: userFeeds.length,
-        likeCount: totalLikes,
-        followCount: 0
-      }
-    })
+  async loadUserStats() {
+    try {
+      const stats = await feedStore.fetchUserStats()
+      if (!stats) return // 会话已失效，结果作废
+      this.setData({ stats })
+    } catch (error) {
+      console.error('加载用户统计失败:', error)
+    }
   },
 
-  // 加载我的动态 - 使用用户发布的动态
-  loadMyFeeds() {
+  // 加载我的动态 - 从数据层获取用户发布的动态
+  async loadMyFeeds() {
     this.setData({ isLoading: true })
 
-    // 获取用户发布的动态
-    const userFeeds = getUserPublishedFeeds()
-    
-    // 只显示最近3条
-    const myFeeds = userFeeds.slice(0, 3).map(item => ({
-      ...item,
-      createTimeText: relativeTime(item.createTime),
-      author: item.author || this.data.userInfo
-    }))
+    try {
+      const list = await feedStore.fetchUserFeeds()
+      if (!list) {
+        // 会话已失效，结果作废
+        this.setData({ isLoading: false })
+        return
+      }
 
-    this.setData({
-      myFeeds,
-      isLoading: false
-    })
+      // 只显示最近3条
+      const myFeeds = list.slice(0, 3).map(item => ({
+        ...item,
+        createTimeText: relativeTime(item.createTime),
+        author: item.author || this.data.userInfo
+      }))
+
+      this.setData({
+        myFeeds,
+        isLoading: false
+      })
+    } catch (error) {
+      console.error('加载我的动态失败:', error)
+      this.setData({ isLoading: false })
+    }
   },
 
   // 跳转到登录页
@@ -107,8 +109,6 @@ Page({
   goToDetail(e) {
     const index = e.currentTarget.dataset.index
     const feed = this.data.myFeeds[index]
-    // 存储动态数据到 storage，供详情页读取
-    wx.setStorageSync('currentFeedDetail', feed)
     wx.navigateTo({
       url: `/pages/detail/detail?id=${feed.id}&fromMyFeeds=true`
     })
