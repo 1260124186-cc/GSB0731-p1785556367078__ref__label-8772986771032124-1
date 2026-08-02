@@ -1,7 +1,7 @@
 // pages/profile/profile.js
-const { getUserPublishedFeeds } = require('../../utils/api')
+const feedStore = require('../../utils/feed-store')
 const { logout, checkLogin } = require('../../utils/auth')
-const { relativeTime, showConfirm } = require('../../utils/util')
+const { showConfirm } = require('../../utils/util')
 
 const app = getApp()
 
@@ -9,19 +9,16 @@ Page({
   data: {
     isLoggedIn: false,
     userInfo: null,
-    
-    // 用户统计
+
     stats: {
       feedCount: 0,
       likeCount: 0,
       followCount: 0
     },
-    
-    // 我的动态
+
     myFeeds: [],
     isLoading: false,
-    
-    // 功能菜单
+
     menuItems: [
       { id: 'myFeeds', icon: '📝', title: '我的动态', desc: '查看发布的所有动态' },
       { id: 'settings', icon: '⚙️', title: '设置', desc: '账号与隐私设置' },
@@ -30,11 +27,11 @@ Page({
   },
 
   onLoad() {
+    this._unsubscribe = feedStore.subscribe(this.handleStoreChange.bind(this))
     this.checkLoginStatus()
   },
 
   onShow() {
-    // 设置自定义 tabBar 选中状态
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().setData({
         selected: 2
@@ -42,79 +39,117 @@ Page({
     }
     this.checkLoginStatus()
     if (this.data.isLoggedIn) {
-      this.loadMyFeeds()
-      this.loadUserStats()
+      this.ensureData()
     }
   },
 
-  // 检查登录状态
+  onUnload() {
+    if (this._unsubscribe) {
+      this._unsubscribe()
+      this._unsubscribe = null
+    }
+  },
+
+  handleStoreChange(type) {
+    if (type === feedStore.EVENTS.RESET) {
+      this.setData({
+        isLoggedIn: false,
+        userInfo: null,
+        myFeeds: [],
+        stats: { feedCount: 0, likeCount: 0, followCount: 0 }
+      })
+      return
+    }
+
+    if (!this.data.isLoggedIn) return
+
+    if (type === feedStore.EVENTS.MY_FEEDS_CHANGED) {
+      if (feedStore.isMyFeedsStale()) {
+        this.loadMyFeeds()
+      } else {
+        this.renderMyFeeds()
+      }
+    } else if (type === feedStore.EVENTS.STATS_CHANGED) {
+      if (feedStore.isStatsStale()) {
+        this.loadUserStats()
+      } else {
+        this.setData({ stats: feedStore.getCachedStats() })
+      }
+    } else if (type === feedStore.EVENTS.FEED_UPDATED) {
+      this.renderMyFeeds()
+    }
+  },
+
   checkLoginStatus() {
     const isLoggedIn = checkLogin()
     const userInfo = app.globalData.userInfo
-    
+
     this.setData({
       isLoggedIn,
       userInfo: isLoggedIn ? userInfo : null
     })
   },
 
-  // 加载用户统计
-  loadUserStats() {
-    const userFeeds = getUserPublishedFeeds()
-    // 计算真实的统计数据
-    let totalLikes = 0
-    userFeeds.forEach(feed => {
-      totalLikes += feed.likeCount || 0
-    })
-    
-    this.setData({
-      stats: {
-        feedCount: userFeeds.length,
-        likeCount: totalLikes,
-        followCount: 0
-      }
-    })
+  async ensureData() {
+    const promises = []
+    if (feedStore.isStatsStale()) {
+      promises.push(this.loadUserStats())
+    } else {
+      this.setData({ stats: feedStore.getCachedStats() })
+    }
+    if (feedStore.isMyFeedsStale()) {
+      promises.push(this.loadMyFeeds())
+    } else {
+      this.renderMyFeeds()
+    }
+    await Promise.all(promises)
   },
 
-  // 加载我的动态 - 使用用户发布的动态
-  loadMyFeeds() {
+  async loadUserStats() {
+    try {
+      const stats = await feedStore.loadUserStats()
+      this.setData({ stats: stats })
+    } catch (error) {
+      console.error('加载统计失败:', error)
+    }
+  },
+
+  async loadMyFeeds() {
     this.setData({ isLoading: true })
 
-    // 获取用户发布的动态
-    const userFeeds = getUserPublishedFeeds()
-    
-    // 只显示最近3条
-    const myFeeds = userFeeds.slice(0, 3).map(item => ({
-      ...item,
-      createTimeText: relativeTime(item.createTime),
-      author: item.author || this.data.userInfo
-    }))
-
-    this.setData({
-      myFeeds,
-      isLoading: false
-    })
+    try {
+      await feedStore.loadMyFeeds({ refresh: true })
+      this.renderMyFeeds()
+    } catch (error) {
+      console.error('加载我的动态失败:', error)
+    } finally {
+      this.setData({ isLoading: false })
+    }
   },
 
-  // 跳转到登录页
+  renderMyFeeds() {
+    const userInfo = this.data.userInfo
+    const myFeeds = feedStore.getMyFeedsView().slice(0, 3).map(item => Object.assign({}, item, {
+      author: item.author || userInfo
+    }))
+    this.setData({ myFeeds: myFeeds })
+  },
+
   goToLogin() {
     wx.navigateTo({
       url: '/pages/login/login'
     })
   },
 
-  // 跳转到动态详情
   goToDetail(e) {
     const index = e.currentTarget.dataset.index
     const feed = this.data.myFeeds[index]
-    // 存储动态数据到 storage，供详情页读取
-    wx.setStorageSync('currentFeedDetail', feed)
+    if (!feed) return
     wx.navigateTo({
-      url: `/pages/detail/detail?id=${feed.id}&fromMyFeeds=true`
+      url: `/pages/detail/detail?id=${feed.id}`
     })
   },
 
-  // 菜单点击
   onMenuTap(e) {
     const menuId = e.currentTarget.dataset.id
 
@@ -131,7 +166,6 @@ Page({
     }
   },
 
-  // 跳转到我的动态列表
   goToMyFeeds() {
     if (!this.data.isLoggedIn) {
       this.goToLogin()
@@ -142,7 +176,6 @@ Page({
     })
   },
 
-  // 显示设置
   showSettings() {
     wx.showActionSheet({
       itemList: ['清除缓存', '退出登录'],
@@ -156,7 +189,6 @@ Page({
     })
   },
 
-  // 清除缓存
   clearCache() {
     wx.showLoading({ title: '清理中...' })
     setTimeout(() => {
@@ -165,21 +197,13 @@ Page({
     }, 1000)
   },
 
-  // 退出登录
   async handleLogout() {
     const confirmed = await showConfirm('确定要退出登录吗？')
     if (confirmed) {
       await logout()
-      this.setData({
-        isLoggedIn: false,
-        userInfo: null,
-        myFeeds: [],
-        stats: { feedCount: 0, likeCount: 0, followCount: 0 }
-      })
     }
   },
 
-  // 关于我们
   showAbout() {
     wx.showModal({
       title: '关于运动社区',
@@ -188,12 +212,22 @@ Page({
     })
   },
 
-  // 下拉刷新
-  onPullDownRefresh() {
+  async onPullDownRefresh() {
     if (this.data.isLoggedIn) {
-      this.loadUserStats()
-      this.loadMyFeeds()
+      try {
+        await Promise.all([
+          feedStore.loadUserStats({ force: true }),
+          feedStore.loadMyFeeds({ refresh: true })
+        ])
+        this.setData({
+          stats: feedStore.getCachedStats()
+        })
+        this.renderMyFeeds()
+      } finally {
+        wx.stopPullDownRefresh()
+      }
+    } else {
+      wx.stopPullDownRefresh()
     }
-    wx.stopPullDownRefresh()
   }
 })

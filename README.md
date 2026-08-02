@@ -122,7 +122,10 @@
 ├── utils/                    # 工具模块
 │   ├── request.js            # 网络请求封装
 │   ├── auth.js               # 用户认证模块
-│   ├── api.js                # API接口封装（含模拟数据）
+│   ├── api.js                # 真实后端接口定义
+│   ├── feed-store.js         # 中央数据存储（缓存/分页/订阅/状态同步）
+│   ├── data-source.js        # 数据源适配器（模拟/真实接口切换）
+│   ├── mock-data.js          # 模拟后端数据
 │   └── util.js               # 通用工具函数
 │
 └── images/                   # 图片资源
@@ -174,10 +177,11 @@
 
 ### 数据同步机制
 
-- 发布动态后自动刷新所有列表
-- 详情页点赞/评论后同步回列表
-- 运动动态列表、我的动态列表、详情页三端数据统一
-- 使用 Storage 进行跨页面数据传递
+- 统一使用中央数据存储 `utils/feed-store.js` 管理动态、评论、分页与筛选状态
+- 发布动态后列表自动标记为待刷新，返回列表页时自动拉取最新数据
+- 详情页点赞/评论通过订阅/发布即时同步到列表页与我的动态页，无需 Storage 标志位
+- 动态列表、我的动态、详情页三端共享同一份归一化数据（`feedsById`），点赞数与评论数始终一致
+- 退出登录时调用 `feedStore.reset()` 清理全部用户数据与模拟状态
 
 ### 网络请求封装
 
@@ -197,26 +201,39 @@ const result = await post('/api/feed/publish', { content: '...' })
 ### 配置后端接口
 
 1. 修改 `utils/request.js` 中的 `BASE_URL` 为实际的后端API地址
-2. 修改 `app.js` 中的 `baseUrl`
+2. 将 `utils/data-source.js` 中的 `USE_MOCK` 置为 `false`，即切换到真实接口
+3. 真实接口统一定义在 `utils/api.js` 中
 
-### 模拟数据说明
+### 数据层架构
 
-项目当前使用模拟数据进行开发测试，相关函数在 `utils/api.js` 中：
+数据访问采用「数据源适配器 + 中央 Store」的分层结构，页面不直接调用接口：
 
-| 函数 | 说明 |
+| 文件 | 职责 |
 |------|------|
-| `mockGetFeedList()` | 模拟获取动态列表（支持运动类型筛选） |
-| `mockGetFeedDetail()` | 模拟获取动态详情 |
-| `mockGetComments()` | 模拟获取评论列表（支持分页） |
-| `mockPublishFeed()` | 模拟发布动态 |
-| `mockToggleLike()` | 模拟点赞/取消点赞 |
-| `mockAddComment()` | 模拟发表评论 |
-| `getUserPublishedFeeds()` | 获取用户发布的动态列表 |
-| `updateUserPublishedFeed()` | 更新用户发布的动态数据 |
+| `utils/feed-store.js` | 中央数据存储：动态/评论的归一化缓存、分页、运动类型筛选、发布/点赞/评论 mutation、订阅通知 |
+| `utils/data-source.js` | 数据源适配器，通过 `USE_MOCK` 开关在模拟后端与真实接口间切换 |
+| `utils/mock-data.js` | 自包含的模拟后端，维护会话内的发布动态、评论、点赞状态并模拟网络延迟 |
+| `utils/api.js` | 真实后端 HTTP 接口定义（对接后端时使用） |
 
-**数据缓存机制：**
-- 用户发布的动态存储在 `userPublishedFeeds` 数组中
-- 模拟数据动态的状态缓存在 `mockFeedsCache` 中
-- 确保列表和详情页数据一致性
+**页面使用方式：**
 
-接入真实后端时，只需将调用改为对应的真实API即可。
+```javascript
+const feedStore = require('../../utils/feed-store')
+
+// 加载列表（自动处理分页与去重）
+await feedStore.loadFeedList({ refresh: true, sportType: 0 })
+this.setData({ feedList: feedStore.getFeedListView() })
+
+// 监听其他页面的数据变更（详情页点赞/评论后自动同步）
+this._unsubscribe = feedStore.subscribe((type, payload) => { ... })
+
+// 点赞/评论（自动更新缓存并通知所有订阅页面）
+await feedStore.toggleLike(feedId)
+await feedStore.addComment(feedId, content)
+```
+
+**状态同步机制：**
+- 所有动态按 `id` 归一化存储在 `feedsById` 中，是唯一数据源
+- 列表页/我的动态/详情页均从 store 读取，mutation 后通过事件通知各页面
+- 不再使用 Storage 标志位（`needRefreshFeed`、`feedDetailChanged` 等）进行跨页通信
+- 退出登录时 `feedStore.reset()` 同时清空 store 与模拟后端状态
