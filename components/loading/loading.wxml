@@ -1,0 +1,12 @@
+<!--components/loading/loading.wxml-->
+<view wx:if="{{show}}" class="loading-container {{fullscreen ? 'fullscreen' : ''}}">
+  <view class="loading-content">
+    <view wx:if="{{type === 'spinner'}}" class="loading-spinner"></view>
+    <view wx:elif="{{type === 'dots'}}" class="loading-dots">
+      <view class="dot"></view>
+      <view class="dot"></view>
+      <view class="dot"></view>
+    </view>
+    <text wx:if="{{text}}" class="loading-text">{{text}}</text>
+  </view>
+</view>

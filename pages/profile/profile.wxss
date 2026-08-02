@@ -1,0 +1,278 @@
+/* pages/profile/profile.wxss */
+
+.profile-container {
+  min-height: 100vh;
+  background-color: #f5f5f5;
+  padding-bottom: 120rpx;
+}
+
+/* 用户信息区 */
+.user-section {
+  background: linear-gradient(135deg, #07c160 0%, #10b981 100%);
+  padding: 40rpx 30rpx;
+  padding-top: 60rpx;
+}
+
+.user-info {
+  display: flex;
+  align-items: center;
+}
+
+.user-avatar {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 50%;
+  border: 4rpx solid rgba(255, 255, 255, 0.3);
+  margin-right: 24rpx;
+  background-color: #ffffff;
+}
+
+.user-detail {
+  flex: 1;
+}
+
+.user-name {
+  font-size: 36rpx;
+  font-weight: 600;
+  color: #ffffff;
+  display: block;
+  margin-bottom: 8rpx;
+}
+
+.user-id {
+  font-size: 24rpx;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.edit-btn {
+  padding: 12rpx 28rpx;
+  background-color: rgba(255, 255, 255, 0.2);
+  border-radius: 30rpx;
+}
+
+.edit-btn text {
+  font-size: 26rpx;
+  color: #ffffff;
+}
+
+/* 未登录提示 */
+.login-prompt {
+  display: flex;
+  align-items: center;
+  padding: 20rpx 0;
+}
+
+.default-avatar {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 24rpx;
+}
+
+.default-avatar text {
+  font-size: 60rpx;
+}
+
+.prompt-text {
+  flex: 1;
+}
+
+.prompt-title {
+  font-size: 34rpx;
+  font-weight: 500;
+  color: #ffffff;
+  display: block;
+  margin-bottom: 8rpx;
+}
+
+.prompt-desc {
+  font-size: 26rpx;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.login-prompt .arrow {
+  font-size: 40rpx;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+/* 用户统计 */
+.user-stats {
+  display: flex;
+  justify-content: space-around;
+  background-color: rgba(255, 255, 255, 0.15);
+  border-radius: 16rpx;
+  padding: 30rpx 0;
+  margin-top: 30rpx;
+}
+
+.stat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+}
+
+.stat-value {
+  font-size: 40rpx;
+  font-weight: 600;
+  color: #ffffff;
+  margin-bottom: 8rpx;
+}
+
+.stat-label {
+  font-size: 24rpx;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.stat-divider {
+  width: 1rpx;
+  height: 60rpx;
+  background-color: rgba(255, 255, 255, 0.2);
+}
+
+/* 我的动态预览 */
+.my-feeds-section {
+  margin: 20rpx;
+  margin-bottom: 0;
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20rpx;
+}
+
+.section-title {
+  font-size: 32rpx;
+  font-weight: 500;
+  color: #333333;
+}
+
+.more-link {
+  display: flex;
+  align-items: center;
+}
+
+.more-link text {
+  font-size: 26rpx;
+  color: #999999;
+}
+
+.more-link .arrow {
+  font-size: 32rpx;
+  color: #cccccc;
+  margin-left: 4rpx;
+}
+
+.feeds-preview {
+  /* 动态预览列表 */
+}
+
+.feed-preview-item {
+  display: flex;
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid #f5f5f5;
+}
+
+.feed-preview-item:last-child {
+  border-bottom: none;
+}
+
+.feed-content {
+  flex: 1;
+  margin-right: 20rpx;
+}
+
+.content-text {
+  font-size: 28rpx;
+  color: #333333;
+  line-height: 1.5;
+  display: block;
+  margin-bottom: 10rpx;
+}
+
+.feed-time {
+  font-size: 24rpx;
+  color: #999999;
+}
+
+.feed-thumb {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 8rpx;
+  background-color: #eeeeee;
+  flex-shrink: 0;
+}
+
+/* 功能菜单 */
+.menu-section {
+  margin: 20rpx;
+  background-color: #ffffff;
+  border-radius: 16rpx;
+  overflow: hidden;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  padding: 28rpx 24rpx;
+  border-bottom: 1rpx solid #f5f5f5;
+}
+
+.menu-item:last-child {
+  border-bottom: none;
+}
+
+.menu-item:active {
+  background-color: #f9f9f9;
+}
+
+.menu-icon {
+  width: 60rpx;
+  height: 60rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 20rpx;
+}
+
+.menu-icon text {
+  font-size: 40rpx;
+}
+
+.menu-content {
+  flex: 1;
+}
+
+.menu-title {
+  font-size: 30rpx;
+  color: #333333;
+  display: block;
+  margin-bottom: 6rpx;
+}
+
+.menu-desc {
+  font-size: 24rpx;
+  color: #999999;
+}
+
+.menu-arrow {
+  font-size: 36rpx;
+  color: #cccccc;
+}
+
+/* 版本信息 */
+.version-info {
+  text-align: center;
+  padding: 40rpx;
+}
+
+.version-info text {
+  font-size: 24rpx;
+  color: #cccccc;
+}

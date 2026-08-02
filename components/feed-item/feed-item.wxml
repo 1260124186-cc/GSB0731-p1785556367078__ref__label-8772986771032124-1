@@ -1,0 +1,60 @@
+<!--components/feed-item/feed-item.wxml-->
+<view class="feed-item card">
+  <!-- 作者信息 -->
+  <view class="feed-header" bindtap="onTapCard">
+    <image 
+      class="avatar" 
+      src="{{feed.author.avatarUrl}}" 
+      mode="aspectFill"
+    />
+    <view class="author-info">
+      <text class="author-name">{{feed.author.nickName}}</text>
+      <view class="meta-info">
+        <text class="sport-tag">{{feed.sportTypeName}}</text>
+        <text class="time">{{createTimeText}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 内容 -->
+  <view class="feed-content" bindtap="onTapCard">
+    <text class="content-text">{{feed.content}}</text>
+  </view>
+
+  <!-- 图片 -->
+  <view 
+    wx:if="{{feed.images && feed.images.length > 0}}" 
+    class="feed-images images-{{feed.images.length > 3 ? 'multi' : feed.images.length}}"
+  >
+    <image 
+      wx:for="{{feed.images}}" 
+      wx:for-item="img"
+      wx:key="*this"
+      class="feed-image"
+      src="{{img}}"
+      mode="aspectFill"
+      data-urls="{{feed.images}}"
+      data-current="{{img}}"
+      catchtap="onPreviewImage"
+    />
+  </view>
+
+  <!-- 操作栏 -->
+  <view class="feed-actions">
+    <view 
+      class="action-item {{feed.isLiked ? 'liked' : ''}}"
+      catchtap="onTapLike"
+    >
+      <text class="action-icon">{{feed.isLiked ? '❤️' : '🤍'}}</text>
+      <text class="action-text">{{feed.likeCount || '点赞'}}</text>
+    </view>
+    <view class="action-item" catchtap="onTapComment">
+      <text class="action-icon">💬</text>
+      <text class="action-text">{{feed.commentCount || '评论'}}</text>
+    </view>
+    <view class="action-item" catchtap="onTapShare">
+      <text class="action-icon">🔗</text>
+      <text class="action-text">分享</text>
+    </view>
+  </view>
+</view>

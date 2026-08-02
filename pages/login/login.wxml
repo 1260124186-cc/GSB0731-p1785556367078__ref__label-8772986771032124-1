@@ -1,0 +1,43 @@
+<!--pages/login/login.wxml-->
+<view class="login-container">
+  <!-- Logo区域 -->
+  <view class="logo-section">
+    <view class="logo">
+      <text class="logo-icon">🏃</text>
+    </view>
+    <text class="app-name">运动社区</text>
+    <text class="app-slogan">记录运动，分享快乐</text>
+  </view>
+
+  <!-- 登录按钮区域 -->
+  <view class="login-section">
+    <button 
+      class="login-btn {{isLoading ? 'loading' : ''}}" 
+      bindtap="handleLogin"
+      disabled="{{isLoading}}"
+    >
+      <text wx:if="{{!isLoading}}">微信一键登录</text>
+      <text wx:else>登录中...</text>
+    </button>
+
+    <!-- 协议勾选 -->
+    <view class="agreement-section">
+      <view class="checkbox-wrapper" bindtap="toggleAgreement">
+        <view class="checkbox {{agreed ? 'checked' : ''}}">
+          <text wx:if="{{agreed}}">✓</text>
+        </view>
+      </view>
+      <view class="agreement-text">
+        <text>我已阅读并同意</text>
+        <text class="link" bindtap="viewUserAgreement">《用户协议》</text>
+        <text>和</text>
+        <text class="link" bindtap="viewPrivacyPolicy">《隐私政策》</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 底部提示 -->
+  <view class="footer">
+    <text class="footer-text">登录即可开始您的运动之旅</text>
+  </view>
+</view>

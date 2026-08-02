@@ -1,0 +1,346 @@
+/* pages/post/post.wxss */
+
+.post-container {
+  min-height: 100vh;
+  background-color: #f5f5f5;
+  padding: 20rpx;
+  padding-bottom: 320rpx;
+  box-sizing: border-box;
+}
+
+/* 内容输入区 */
+.content-section {
+  margin-bottom: 20rpx;
+}
+
+.content-input {
+  width: 100%;
+  min-height: 200rpx;
+  font-size: 30rpx;
+  line-height: 1.6;
+  color: #333333;
+}
+
+.placeholder {
+  color: #999999;
+}
+
+.content-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20rpx;
+}
+
+.char-count {
+  font-size: 24rpx;
+  color: #999999;
+}
+
+.char-count.warning {
+  color: #ff4d4f;
+}
+
+/* 图片上传区 */
+.images-section {
+  margin-bottom: 20rpx;
+}
+
+.section-title {
+  margin-bottom: 20rpx;
+}
+
+.section-title text {
+  font-size: 30rpx;
+  font-weight: 500;
+  color: #333333;
+}
+
+.section-title .subtitle {
+  font-size: 24rpx;
+  color: #999999;
+  font-weight: normal;
+}
+
+.images-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+}
+
+.image-item {
+  position: relative;
+  width: calc(33.33% - 11rpx);
+  padding-top: calc(33.33% - 11rpx);
+}
+
+.image-item image {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 12rpx;
+}
+
+.remove-btn {
+  position: absolute;
+  top: -10rpx;
+  right: -10rpx;
+  width: 44rpx;
+  height: 44rpx;
+  background-color: rgba(0, 0, 0, 0.6);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.remove-btn text {
+  color: #ffffff;
+  font-size: 32rpx;
+  line-height: 1;
+}
+
+.add-image-btn {
+  width: calc(33.33% - 11rpx);
+  padding-top: calc(33.33% - 11rpx);
+  position: relative;
+  background-color: #f5f5f5;
+  border-radius: 12rpx;
+  border: 2rpx dashed #cccccc;
+}
+
+.add-image-btn .add-icon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -70%);
+  font-size: 60rpx;
+  color: #999999;
+}
+
+.add-image-btn .add-text {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, 30%);
+  font-size: 24rpx;
+  color: #999999;
+  white-space: nowrap;
+}
+
+/* 运动类型选择 */
+.sport-section {
+  margin-bottom: 20rpx;
+}
+
+.section-content {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  height: 80rpx;
+}
+
+.label {
+  font-size: 30rpx;
+  color: #333333;
+  flex-shrink: 0;
+}
+
+.value {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.sport-value {
+  font-size: 30rpx;
+  color: #666666;
+  white-space: nowrap;
+}
+
+.value .placeholder {
+  font-size: 30rpx;
+  color: #999999;
+  white-space: nowrap;
+}
+
+.arrow {
+  margin-left: 16rpx;
+  font-size: 32rpx;
+  color: #cccccc;
+}
+
+/* 发布按钮 */
+.submit-section {
+  position: fixed;
+  bottom: 100rpx;
+  left: 0;
+  right: 0;
+  padding: 20rpx;
+  background-color: #ffffff;
+  box-shadow: 0 -2rpx 10rpx rgba(0, 0, 0, 0.05);
+  padding-bottom: calc(20rpx + constant(safe-area-inset-bottom));
+  padding-bottom: calc(20rpx + env(safe-area-inset-bottom));
+  z-index: 99;
+}
+
+.submit-btn {
+  width: 100%;
+  height: 88rpx;
+  background-color: #07c160;
+  color: #ffffff;
+  font-size: 32rpx;
+  font-weight: 500;
+  border-radius: 44rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+}
+
+.submit-btn::after {
+  border: none;
+}
+
+.submit-btn.loading {
+  opacity: 0.7;
+}
+
+.submit-btn[disabled] {
+  background-color: #07c160;
+  color: #ffffff;
+}
+
+/* 运动类型选择器弹窗 */
+.picker-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  visibility: hidden;
+  transition: all 0.3s;
+  z-index: 1000;
+}
+
+.picker-mask.show {
+  opacity: 1;
+  visibility: visible;
+}
+
+.picker-container {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: #ffffff;
+  border-radius: 24rpx 24rpx 0 0;
+  transform: translateY(100%);
+  transition: all 0.3s;
+  z-index: 1001;
+  max-height: 70vh;
+}
+
+.picker-container.show {
+  transform: translateY(0);
+}
+
+.picker-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 30rpx;
+  border-bottom: 1rpx solid #f0f0f0;
+}
+
+.picker-title {
+  font-size: 32rpx;
+  font-weight: 500;
+  color: #333333;
+}
+
+.picker-close {
+  font-size: 44rpx;
+  color: #999999;
+  padding: 10rpx;
+}
+
+.picker-content {
+  padding: 20rpx;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding-bottom: calc(20rpx + constant(safe-area-inset-bottom));
+  padding-bottom: calc(20rpx + env(safe-area-inset-bottom));
+}
+
+.sport-option {
+  display: flex;
+  align-items: center;
+  padding: 24rpx 20rpx;
+  border-radius: 12rpx;
+  margin-bottom: 10rpx;
+  transition: background-color 0.2s;
+}
+
+.sport-option:active {
+  background-color: #f5f5f5;
+}
+
+.sport-option.selected {
+  background-color: rgba(7, 193, 96, 0.1);
+}
+
+.sport-icon {
+  font-size: 40rpx;
+  margin-right: 20rpx;
+}
+
+.sport-name {
+  flex: 1;
+  font-size: 30rpx;
+  color: #333333;
+}
+
+.check-icon {
+  font-size: 36rpx;
+  color: #07c160;
+}
+
+/* 未登录状态 */
+.not-logged-in {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40rpx;
+}
+
+.tip-icon {
+  font-size: 100rpx;
+  margin-bottom: 30rpx;
+}
+
+.tip-text {
+  font-size: 32rpx;
+  color: #666666;
+  margin-bottom: 40rpx;
+}
+
+.login-btn {
+  background-color: #07c160;
+  color: #ffffff;
+  padding: 24rpx 80rpx;
+  border-radius: 44rpx;
+  font-size: 32rpx;
+  border: none;
+}
+
+.login-btn::after {
+  border: none;
+}

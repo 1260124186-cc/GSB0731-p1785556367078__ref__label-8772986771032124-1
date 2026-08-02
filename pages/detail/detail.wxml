@@ -1,0 +1,135 @@
+<!--pages/detail/detail.wxml-->
+<view class="detail-container" wx:if="{{feedDetail}}">
+  <!-- 动态内容 -->
+  <view class="feed-detail card">
+    <!-- 作者信息 -->
+    <view class="author-section">
+      <image class="avatar" src="{{feedDetail.author.avatarUrl}}" mode="aspectFill"/>
+      <view class="author-info">
+        <text class="author-name">{{feedDetail.author.nickName}}</text>
+        <view class="meta-info">
+          <text class="sport-tag">{{feedDetail.sportTypeName}}</text>
+          <text class="time">{{feedDetail.createTimeText}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 内容 -->
+    <view class="content-section">
+      <text class="content-text">{{feedDetail.content}}</text>
+    </view>
+
+    <!-- 图片 -->
+    <view wx:if="{{feedDetail.images && feedDetail.images.length > 0}}" class="images-section">
+      <view class="images-grid images-{{feedDetail.images.length > 3 ? 'multi' : feedDetail.images.length}}">
+        <image 
+          wx:for="{{feedDetail.images}}" 
+          wx:key="*this"
+          class="feed-image"
+          src="{{item}}"
+          mode="aspectFill"
+          data-urls="{{feedDetail.images}}"
+          data-current="{{item}}"
+          bindtap="previewImage"
+        />
+      </view>
+    </view>
+
+    <!-- 位置信息 -->
+    <view wx:if="{{feedDetail.location}}" class="location-section">
+      <text class="location-icon">📍</text>
+      <text class="location-text">{{feedDetail.location}}</text>
+    </view>
+
+    <!-- 互动数据 -->
+    <view class="stats-section">
+      <text class="stats-item">{{feedDetail.likeCount}} 点赞</text>
+      <text class="stats-dot">·</text>
+      <text class="stats-item">{{comments.length}} 评论</text>
+    </view>
+  </view>
+
+  <!-- 评论区 -->
+  <view class="comments-section">
+    <view class="section-header">
+      <text class="section-title">评论 ({{comments.length}})</text>
+    </view>
+
+    <!-- 评论列表 -->
+    <view class="comments-list">
+      <view 
+        wx:for="{{comments}}" 
+        wx:key="id"
+        class="comment-item"
+      >
+        <image class="comment-avatar" src="{{item.author.avatarUrl}}" mode="aspectFill"/>
+        <view class="comment-content">
+          <view class="comment-header">
+            <text class="comment-author">{{item.author.nickName}}</text>
+            <text class="comment-time">{{item.createTimeText}}</text>
+          </view>
+          <text class="comment-text">{{item.content}}</text>
+        </view>
+      </view>
+
+      <!-- 加载更多 -->
+      <view wx:if="{{isLoadingComments}}" class="loading-more">
+        <text>加载中...</text>
+      </view>
+
+      <!-- 没有更多 -->
+      <view wx:if="{{!hasMoreComments && comments.length > 0}}" class="loading-more">
+        <text>没有更多评论了</text>
+      </view>
+
+      <!-- 暂无评论 -->
+      <view wx:if="{{!isLoadingComments && comments.length === 0}}" class="empty-comments">
+        <text class="empty-icon">💬</text>
+        <text class="empty-text">暂无评论，快来抢沙发吧</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 底部操作栏 -->
+  <view class="bottom-bar safe-area-bottom">
+    <view class="input-placeholder" bindtap="showCommentInput">
+      <text>写评论...</text>
+    </view>
+    <view class="action-buttons">
+      <view 
+        class="action-btn {{feedDetail.isLiked ? 'liked' : ''}}"
+        bindtap="handleLike"
+      >
+        <text class="action-icon">{{feedDetail.isLiked ? '❤️' : '🤍'}}</text>
+        <text class="action-text">{{feedDetail.likeCount}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 评论输入框 -->
+  <view class="comment-input-mask {{showCommentInput ? 'show' : ''}}" bindtap="hideCommentInput"/>
+  <view class="comment-input-container {{showCommentInput ? 'show' : ''}}">
+    <view class="comment-input-wrapper">
+      <input
+        class="comment-input"
+        placeholder="写评论..."
+        value="{{commentText}}"
+        focus="{{inputFocus}}"
+        bindinput="onCommentInput"
+        confirm-type="send"
+        bindconfirm="sendComment"
+      />
+      <view 
+        class="send-btn {{commentText.trim() ? 'active' : ''}}"
+        bindtap="sendComment"
+      >
+        <text>发送</text>
+      </view>
+    </view>
+  </view>
+</view>
+
+<!-- 加载中 -->
+<view wx:else class="loading-container">
+  <text>加载中...</text>
+</view>
