@@ -1,6 +1,7 @@
 // utils/auth.js - 用户认证模块
 
 const { post } = require('./request')
+const feedStore = require('./feedStore')
 
 const app = getApp()
 
@@ -67,6 +68,7 @@ async function login() {
     // 保存登录信息
     if (result.data) {
       app.setLoginInfo(result.data.token, result.data.userInfo || userInfo)
+      feedStore.beginSession() // 开启新会话，丢弃旧账号的在途请求与缓存
       return result.data
     }
     
@@ -104,7 +106,8 @@ function mockLogin(userInfo) {
       
       // 保存登录信息
       app.setLoginInfo(mockData.token, mockData.userInfo)
-      
+      feedStore.beginSession() // 开启新会话，丢弃旧账号的在途请求与缓存
+
       resolve(mockData)
     }, 1000)
   })
@@ -116,6 +119,8 @@ function mockLogin(userInfo) {
 function logout() {
   return new Promise((resolve) => {
     app.clearLoginInfo()
+    // 清空数据层中的用户动态数据，避免下个账号看到旧数据
+    feedStore.clearAll()
     wx.showToast({
       title: '已退出登录',
       icon: 'success'

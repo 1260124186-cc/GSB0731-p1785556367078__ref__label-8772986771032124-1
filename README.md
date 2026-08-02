@@ -122,7 +122,9 @@
 ├── utils/                    # 工具模块
 │   ├── request.js            # 网络请求封装
 │   ├── auth.js               # 用户认证模块
-│   ├── api.js                # API接口封装（含模拟数据）
+│   ├── feedStore.js          # 动态数据访问与状态管理层（页面统一入口）
+│   ├── api.js                # 真实后端 API 接口封装
+│   ├── mockApi.js            # 模拟数据服务（接口签名与真实接口一致）
 │   └── util.js               # 通用工具函数
 │
 └── images/                   # 图片资源
@@ -174,10 +176,13 @@
 
 ### 数据同步机制
 
-- 发布动态后自动刷新所有列表
-- 详情页点赞/评论后同步回列表
-- 运动动态列表、我的动态列表、详情页三端数据统一
-- 使用 Storage 进行跨页面数据传递
+- 所有页面经由 `utils/feedStore.js` 数据层读写动态数据，单一数据源
+- 数据层以 feedId 维护动态权威状态（点赞数、评论数、点赞状态），列表、详情、我的动态、个人中心共享
+- 通过版本号通知变更：`listVersion`（发布/清空）触发列表整体刷新，`dataVersion`（点赞/评论）触发列表项就地同步
+- 会话代次：退出登录/切换账号后，所有在途请求结果一律作废，不写回缓存
+- 我的动态/个人中心：读取合并并发请求并校验列表版本，旧响应不能覆盖发布、点赞评论后的缓存快照
+- 发布动态后各列表自动刷新，详情页点赞/评论后返回列表即为最新数据
+- 点赞、评论数为后端（当前为模拟服务）返回的权威值，三端保持一致
 
 ### 网络请求封装
 
@@ -198,25 +203,29 @@ const result = await post('/api/feed/publish', { content: '...' })
 
 1. 修改 `utils/request.js` 中的 `BASE_URL` 为实际的后端API地址
 2. 修改 `app.js` 中的 `baseUrl`
+3. 将 `utils/feedStore.js` 中的 `USE_MOCK` 置为 `false`，页面代码无需改动
 
-### 模拟数据说明
+### 数据层说明
 
-项目当前使用模拟数据进行开发测试，相关函数在 `utils/api.js` 中：
+动态数据的获取与状态更新统一由 `utils/feedStore.js` 提供：
 
-| 函数 | 说明 |
+| 方法 | 说明 |
 |------|------|
-| `mockGetFeedList()` | 模拟获取动态列表（支持运动类型筛选） |
-| `mockGetFeedDetail()` | 模拟获取动态详情 |
-| `mockGetComments()` | 模拟获取评论列表（支持分页） |
-| `mockPublishFeed()` | 模拟发布动态 |
-| `mockToggleLike()` | 模拟点赞/取消点赞 |
-| `mockAddComment()` | 模拟发表评论 |
-| `getUserPublishedFeeds()` | 获取用户发布的动态列表 |
-| `updateUserPublishedFeed()` | 更新用户发布的动态数据 |
+| `createFeedPager({ sportType, pageSize })` | 创建动态列表分页器（页码管理、防重复加载、切换筛选时重建即重置页码） |
+| `createCommentPager(feedId, { pageSize })` | 创建评论分页器 |
+| `fetchFeedDetail(feedId)` | 获取动态详情 |
+| `fetchUserFeeds()` | 获取当前用户发布的动态列表 |
+| `fetchUserStats()` | 获取用户动态统计（动态数、获赞数） |
+| `publishFeed(data)` | 发布动态 |
+| `toggleLike(feedId, isLiked)` | 点赞/取消点赞，返回权威最新状态 |
+| `addComment(feedId, { content })` | 发表评论，返回新评论与权威评论总数 |
+| `getFeed(feedId)` | 同步读取缓存中的动态（详情页秒开用） |
+| `getListVersion() / getDataVersion()` | 数据变更版本号，页面据此决定刷新或同步 |
+| `beginSession()` | 开启新会话（登录/切换账号），旧会话在途请求结果全部作废 |
+| `clearAll()` | 清空全部动态数据并递增会话代次（退出登录/令牌过期时调用） |
 
-**数据缓存机制：**
-- 用户发布的动态存储在 `userPublishedFeeds` 数组中
-- 模拟数据动态的状态缓存在 `mockFeedsCache` 中
-- 确保列表和详情页数据一致性
-
-接入真实后端时，只需将调用改为对应的真实API即可。
+**模拟数据说明：**
+- 模拟服务在 `utils/mockApi.js`，接口签名与 `utils/api.js` 真实接口一致
+- 模拟数据库集中维护基础动态、用户发布的动态、评论与点赞状态
+- 点赞、评论会真正写入模拟数据库，各页面读取结果一致
+- 接入真实后端时只需将 `USE_MOCK` 置为 `false` 并确认接口路径
