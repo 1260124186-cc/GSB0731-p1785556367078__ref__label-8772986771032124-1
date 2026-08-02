@@ -1,6 +1,6 @@
 // pages/post/post.js
-const { mockPublishFeed } = require('../../utils/api')
-const { sportTypes, chooseImage, showToast, showConfirm } = require('../../utils/util')
+const feedStore = require('../../utils/feed-store')
+const { sportTypes, chooseImage, showToast } = require('../../utils/util')
 const { checkLogin, requireLogin } = require('../../utils/auth')
 
 const app = getApp()
@@ -22,7 +22,6 @@ Page({
   },
 
   onShow() {
-    // 设置自定义 tabBar 选中状态
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().setData({
         selected: 1
@@ -31,11 +30,10 @@ Page({
     this.checkLoginStatus()
   },
 
-  // 检查登录状态
   checkLoginStatus() {
     const isLoggedIn = checkLogin()
     this.setData({ isLoggedIn })
-    
+
     if (!isLoggedIn) {
       wx.showModal({
         title: '提示',
@@ -57,14 +55,12 @@ Page({
     }
   },
 
-  // 内容输入
   onContentInput(e) {
     this.setData({
       content: e.detail.value
     })
   },
 
-  // 选择图片
   async handleChooseImage() {
     const remainCount = this.data.maxImages - this.data.images.length
     if (remainCount <= 0) {
@@ -82,7 +78,6 @@ Page({
     }
   },
 
-  // 删除图片
   handleRemoveImage(e) {
     const index = e.currentTarget.dataset.index
     const images = [...this.data.images]
@@ -90,7 +85,6 @@ Page({
     this.setData({ images })
   },
 
-  // 预览图片
   handlePreviewImage(e) {
     const current = e.currentTarget.dataset.url
     wx.previewImage({
@@ -99,21 +93,18 @@ Page({
     })
   },
 
-  // 显示运动类型选择器
   showSportTypePicker() {
     this.setData({
       showSportPicker: true
     })
   },
 
-  // 隐藏运动类型选择器
   hideSportTypePicker() {
     this.setData({
       showSportPicker: false
     })
   },
 
-  // 选择运动类型
   selectSportType(e) {
     const sportType = e.currentTarget.dataset.type
     this.setData({
@@ -122,7 +113,6 @@ Page({
     })
   },
 
-  // 验证表单
   validateForm() {
     if (!this.data.content.trim()) {
       showToast('请输入动态内容')
@@ -139,7 +129,6 @@ Page({
     return true
   },
 
-  // 发布动态
   async handleSubmit() {
     if (!this.data.isLoggedIn) {
       requireLogin()
@@ -165,25 +154,20 @@ Page({
         }
       }
 
-      const result = await mockPublishFeed(postData)
+      const result = await feedStore.publishFeed(postData)
 
-      if (result.code === 0) {
+      if (result) {
         wx.showToast({
           title: '发布成功',
           icon: 'success'
         })
 
-        // 标记需要刷新列表
-        wx.setStorageSync('needRefreshFeed', true)
-
-        // 清空表单
         this.setData({
           content: '',
           images: [],
           selectedSportType: null
         })
 
-        // 延迟跳转到动态列表
         setTimeout(() => {
           wx.switchTab({
             url: '/pages/feed/feed'
@@ -198,11 +182,9 @@ Page({
     }
   },
 
-  // 返回确认
-  async onUnload() {
+  onUnload() {
     if (this.data.content || this.data.images.length > 0) {
-      // 有内容时提示用户
-      // 注意：onUnload中无法阻止页面卸载，这里仅作为参考
+      // 有内容时仅作记录参考
     }
   }
 })

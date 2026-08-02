@@ -1,6 +1,5 @@
 // pages/myfeeds/myfeeds.js
-const { getUserPublishedFeeds } = require('../../utils/api')
-const { relativeTime } = require('../../utils/util')
+const feedStore = require('../../utils/feed-store')
 const { checkLogin } = require('../../utils/auth')
 
 const app = getApp()
@@ -20,59 +19,89 @@ Page({
       setTimeout(() => wx.navigateBack(), 1500)
       return
     }
-    
+
     this.setData({
       userInfo: app.globalData.userInfo
     })
-    
-    this.loadFeedList()
+
+    this._unsubscribe = feedStore.subscribe(this.handleStoreChange.bind(this))
+    this.loadFeedList(true)
   },
 
   onShow() {
-    // 每次显示时重新加载数据，确保与其他页面同步
-    this.loadFeedList()
+    if (feedStore.isMyFeedsStale() && !this.data.isLoading) {
+      this.loadFeedList(true)
+    }
   },
 
-  // 加载动态列表 - 使用用户发布的动态
-  loadFeedList() {
+  onUnload() {
+    if (this._unsubscribe) {
+      this._unsubscribe()
+      this._unsubscribe = null
+    }
+  },
+
+  handleStoreChange(type, payload) {
+    if (type === feedStore.EVENTS.FEED_UPDATED) {
+      const index = this.data.feedList.findIndex(item => item.id === payload.id)
+      if (index !== -1) {
+        const fresh = feedStore.getFeed(payload.id)
+        if (fresh) {
+          this.setData({
+            [`feedList[${index}]`]: Object.assign({}, fresh, {
+              author: fresh.author || this.data.userInfo
+            })
+          })
+        }
+      }
+    } else if (type === feedStore.EVENTS.MY_FEEDS_CHANGED) {
+      this.loadFeedList(true)
+    } else if (type === feedStore.EVENTS.RESET) {
+      this.setData({ feedList: [] })
+    }
+  },
+
+  async loadFeedList(refresh) {
+    if (this.data.isLoading) return
+
     this.setData({ isLoading: true })
 
-    // 获取用户发布的动态
-    const userFeeds = getUserPublishedFeeds()
-    
-    // 格式化数据
-    const feedList = userFeeds.map(item => ({
-      ...item,
-      createTimeText: relativeTime(item.createTime),
-      author: item.author || this.data.userInfo
-    }))
-
-    this.setData({
-      feedList,
-      isLoading: false,
-      isRefreshing: false
-    })
+    try {
+      await feedStore.loadMyFeeds({ refresh: refresh !== false })
+      const userInfo = this.data.userInfo
+      const feedList = feedStore.getMyFeedsView().map(item => Object.assign({}, item, {
+        author: item.author || userInfo
+      }))
+      this.setData({ feedList: feedList })
+    } catch (error) {
+      console.error('加载我的动态失败:', error)
+    } finally {
+      this.setData({
+        isLoading: false,
+        isRefreshing: false
+      })
+    }
   },
 
-  // 下拉刷新
   onPullDownRefresh() {
+    if (this.data.isLoading) {
+      wx.stopPullDownRefresh()
+      return
+    }
     this.setData({ isRefreshing: true })
-    this.loadFeedList()
+    this.loadFeedList(true)
     wx.stopPullDownRefresh()
   },
 
-  // 跳转到动态详情
   goToDetail(e) {
     const index = e.currentTarget.dataset.index
     const feed = this.data.feedList[index]
-    // 存储动态数据到 storage
-    wx.setStorageSync('currentFeedDetail', feed)
+    if (!feed) return
     wx.navigateTo({
-      url: `/pages/detail/detail?id=${feed.id}&fromMyFeeds=true`
+      url: `/pages/detail/detail?id=${feed.id}`
     })
   },
 
-  // 预览图片
   previewImage(e) {
     const { urls, current } = e.currentTarget.dataset
     wx.previewImage({
