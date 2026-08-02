@@ -1,9 +1,6 @@
 // pages/myfeeds/myfeeds.js
-const { getUserPublishedFeeds } = require('../../utils/api')
-const { relativeTime } = require('../../utils/util')
+const feedStore = require('../../utils/feed-store')
 const { checkLogin } = require('../../utils/auth')
-
-const app = getApp()
 
 Page({
   data: {
@@ -13,71 +10,71 @@ Page({
     userInfo: null
   },
 
+  _unsubscribe: null,
+
   onLoad() {
-    const isLoggedIn = checkLogin()
-    if (!isLoggedIn) {
+    if (!checkLogin()) {
       wx.showToast({ title: '请先登录', icon: 'none' })
       setTimeout(() => wx.navigateBack(), 1500)
       return
     }
-    
-    this.setData({
-      userInfo: app.globalData.userInfo
+
+    const app = getApp()
+    this.setData({ userInfo: app.globalData.userInfo })
+
+    this._unsubscribe = feedStore.onMyFeedsChanged(() => {
+      this.syncFromStore()
     })
-    
-    this.loadFeedList()
+
+    this.syncFromStore()
+    feedStore.loadMyFeeds().catch((err) => {
+      console.error('加载我的动态失败:', err)
+    })
   },
 
   onShow() {
-    // 每次显示时重新加载数据，确保与其他页面同步
-    this.loadFeedList()
+    this.syncFromStore()
   },
 
-  // 加载动态列表 - 使用用户发布的动态
-  loadFeedList() {
-    this.setData({ isLoading: true })
+  onUnload() {
+    if (this._unsubscribe) {
+      this._unsubscribe()
+      this._unsubscribe = null
+    }
+  },
 
-    // 获取用户发布的动态
-    const userFeeds = getUserPublishedFeeds()
-    
-    // 格式化数据
-    const feedList = userFeeds.map(item => ({
+  syncFromStore() {
+    const app = getApp()
+    const userInfo = (app && app.globalData && app.globalData.userInfo) || this.data.userInfo
+    const feedList = feedStore.getMyFeedsSnapshot().map(item => ({
       ...item,
-      createTimeText: relativeTime(item.createTime),
-      author: item.author || this.data.userInfo
+      author: item.author || userInfo
     }))
-
     this.setData({
       feedList,
       isLoading: false,
-      isRefreshing: false
+      isRefreshing: false,
+      userInfo
     })
   },
 
-  // 下拉刷新
   onPullDownRefresh() {
-    this.setData({ isRefreshing: true })
-    this.loadFeedList()
-    wx.stopPullDownRefresh()
+    feedStore.loadMyFeeds()
+      .catch(() => {})
+      .then(() => wx.stopPullDownRefresh())
   },
 
-  // 跳转到动态详情
   goToDetail(e) {
     const index = e.currentTarget.dataset.index
     const feed = this.data.feedList[index]
-    // 存储动态数据到 storage
-    wx.setStorageSync('currentFeedDetail', feed)
+    if (!feed) return
     wx.navigateTo({
-      url: `/pages/detail/detail?id=${feed.id}&fromMyFeeds=true`
+      url: `/pages/detail/detail?id=${feed.id}`
     })
   },
 
-  // 预览图片
   previewImage(e) {
     const { urls, current } = e.currentTarget.dataset
-    wx.previewImage({
-      urls,
-      current
-    })
+    wx.previewImage({ urls, current })
   }
 })
