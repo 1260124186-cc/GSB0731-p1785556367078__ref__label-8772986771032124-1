@@ -1,10 +1,16 @@
 // utils/request.js - 网络请求封装
 
-const app = getApp()
-
 // 请求基础配置
 const BASE_URL = 'https://api.example.com' // 替换为实际的API地址
 const TIMEOUT = 10000
+
+function getAppSafe() {
+  try {
+    return getApp()
+  } catch (e) {
+    return null
+  }
+}
 
 /**
  * 封装的请求方法
@@ -41,8 +47,11 @@ function request(options) {
     }
 
     // 添加认证token
-    if (needAuth && app.globalData.token) {
-      header['Authorization'] = `Bearer ${app.globalData.token}`
+    if (needAuth) {
+      const app = getAppSafe()
+      if (app && app.globalData && app.globalData.token) {
+        header['Authorization'] = `Bearer ${app.globalData.token}`
+      }
     }
 
     wx.request({
@@ -103,7 +112,17 @@ function request(options) {
 
 // 处理未授权情况
 function handleUnauthorized() {
-  app.clearLoginInfo()
+  const app = getAppSafe()
+  if (app && typeof app.clearLoginInfo === 'function') {
+    app.clearLoginInfo()
+  } else {
+    wx.removeStorageSync('token')
+    wx.removeStorageSync('userInfo')
+  }
+  // 同步重置动态数据中心，避免残留上一个用户的数据
+  try {
+    require('./feed-store').reset()
+  } catch (e) {}
   wx.showToast({
     title: '登录已过期，请重新登录',
     icon: 'none'
@@ -164,7 +183,8 @@ function upload(url, filePath, formData = {}) {
     })
 
     const header = {}
-    if (app.globalData.token) {
+    const app = getAppSafe()
+    if (app && app.globalData && app.globalData.token) {
       header['Authorization'] = `Bearer ${app.globalData.token}`
     }
 

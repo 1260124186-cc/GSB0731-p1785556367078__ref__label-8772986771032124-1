@@ -2,7 +2,13 @@
 
 const { post } = require('./request')
 
-const app = getApp()
+function getAppSafe() {
+  try {
+    return getApp()
+  } catch (e) {
+    return null
+  }
+}
 
 /**
  * 微信登录获取code
@@ -42,20 +48,15 @@ function getUserProfile() {
 }
 
 /**
- * 登录流程
+ * 登录流程（真实后端）
  * 1. 调用wx.login获取code
  * 2. 获取用户信息
  * 3. 发送到后端换取token
  */
 async function login() {
   try {
-    // 获取微信登录code
     const code = await wxLogin()
-    
-    // 获取用户信息
     const userInfo = await getUserProfile()
-    
-    // 发送到后端登录
     const result = await post('/api/user/login', {
       code: code,
       userInfo: userInfo
@@ -64,12 +65,14 @@ async function login() {
       loadingText: '登录中...'
     })
 
-    // 保存登录信息
     if (result.data) {
-      app.setLoginInfo(result.data.token, result.data.userInfo || userInfo)
+      const app = getAppSafe()
+      if (app && app.setLoginInfo) {
+        app.setLoginInfo(result.data.token, result.data.userInfo || userInfo)
+      }
       return result.data
     }
-    
+
     throw new Error('登录失败')
   } catch (error) {
     console.error('登录失败:', error)
@@ -79,20 +82,17 @@ async function login() {
 
 /**
  * 模拟登录（开发测试用）
- * 当后端API未就绪时使用
  */
 function mockLogin(userInfo) {
   return new Promise((resolve) => {
-    // 模拟网络延迟
     wx.showLoading({
       title: '登录中...',
       mask: true
     })
-    
+
     setTimeout(() => {
       wx.hideLoading()
-      
-      // 模拟登录数据
+
       const mockData = {
         token: 'mock_token_' + Date.now(),
         userInfo: userInfo || {
@@ -101,10 +101,12 @@ function mockLogin(userInfo) {
           userId: 'user_' + Date.now()
         }
       }
-      
-      // 保存登录信息
-      app.setLoginInfo(mockData.token, mockData.userInfo)
-      
+
+      const app = getAppSafe()
+      if (app && app.setLoginInfo) {
+        app.setLoginInfo(mockData.token, mockData.userInfo)
+      }
+
       resolve(mockData)
     }, 1000)
   })
@@ -115,7 +117,17 @@ function mockLogin(userInfo) {
  */
 function logout() {
   return new Promise((resolve) => {
-    app.clearLoginInfo()
+    const app = getAppSafe()
+    if (app && app.clearLoginInfo) {
+      app.clearLoginInfo()
+    } else {
+      wx.removeStorageSync('token')
+      wx.removeStorageSync('userInfo')
+    }
+    // 退出时清理动态模块状态，防止数据串号
+    try {
+      require('./feed-store').reset()
+    } catch (e) {}
     wx.showToast({
       title: '已退出登录',
       icon: 'success'
@@ -128,12 +140,15 @@ function logout() {
  * 检查登录状态
  */
 function checkLogin() {
-  return app.isLoggedIn()
+  const app = getAppSafe()
+  if (app && typeof app.isLoggedIn === 'function') {
+    return app.isLoggedIn()
+  }
+  return !!wx.getStorageSync('token')
 }
 
 /**
  * 需要登录才能执行的操作
- * @param {Function} callback 登录后执行的回调
  */
 function requireLogin(callback) {
   if (checkLogin()) {
