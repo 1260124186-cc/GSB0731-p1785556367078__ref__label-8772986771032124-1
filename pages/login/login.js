@@ -1,5 +1,5 @@
 // pages/login/login.js
-const { mockLogin, checkLogin } = require('../../utils/auth')
+const session = require('../../utils/sessionStore')
 
 Page({
   data: {
@@ -9,7 +9,7 @@ Page({
 
   onLoad() {
     // 如果已登录，直接跳转到首页
-    if (checkLogin()) {
+    if (session.isLoggedIn()) {
       this.navigateToHome()
     }
   },
@@ -40,7 +40,7 @@ Page({
       // 获取用户信息并登录
       // 这里使用模拟登录，实际项目中应使用真实的登录流程
       const userInfo = await this.getUserProfile()
-      await mockLogin(userInfo)
+      await session.login(userInfo)
       
       wx.showToast({
         title: '登录成功',

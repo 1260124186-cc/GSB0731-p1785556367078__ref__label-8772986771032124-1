@@ -1,7 +1,7 @@
 // pages/feed/feed.js
-const { mockGetFeedList, mockToggleLike, updateUserPublishedFeed, updateMockFeedData } = require('../../utils/api')
+const feedStore = require('../../utils/feedStore')
+const session = require('../../utils/sessionStore')
 const { relativeTime, sportTypes } = require('../../utils/util')
-const { checkLogin } = require('../../utils/auth')
 
 Page({
   data: {
@@ -17,8 +17,14 @@ Page({
   },
 
   onLoad() {
+    // 订阅数据源变更：详情页点赞/评论、发布动态都会经此就地刷新，无需 Storage 标记
+    this.unsubscribe = feedStore.subscribe(this.onStoreChange.bind(this))
     this.checkLoginStatus()
-    this.loadFeedList()
+    this.loadFeedList(true)
+  },
+
+  onUnload() {
+    if (this.unsubscribe) this.unsubscribe()
   },
 
   onShow() {
@@ -29,63 +35,56 @@ Page({
       })
     }
     this.checkLoginStatus()
-    // 如果有新发布的动态，刷新列表
-    const needRefresh = wx.getStorageSync('needRefreshFeed')
-    if (needRefresh) {
-      wx.removeStorageSync('needRefreshFeed')
+    // 发布后需要整表刷新（新动态置顶）
+    if (this.pendingRefresh) {
+      this.pendingRefresh = false
       this.refreshList()
-      return
-    }
-    
-    // 同步详情页的数据变更（点赞、评论）
-    const needSync = wx.getStorageSync('needSyncFeedData')
-    if (needSync) {
-      wx.removeStorageSync('needSyncFeedData')
-      const changedData = wx.getStorageSync('feedDetailChanged')
-      if (changedData) {
-        wx.removeStorageSync('feedDetailChanged')
-        this.syncFeedData(changedData)
-      }
     }
   },
 
-  // 同步详情页的数据变更
-  syncFeedData(changedData) {
-    const { id, isLiked, likeCount, commentCount } = changedData
-    const feedList = this.data.feedList
-    const index = feedList.findIndex(item => item.id === id)
-    
-    if (index !== -1) {
-      const key = `feedList[${index}]`
-      this.setData({
-        [key]: {
-          ...feedList[index],
-          isLiked,
-          likeCount,
-          commentCount
-        }
-      })
+  // 响应数据源变更
+  onStoreChange(event) {
+    if (event.type === 'publish') {
+      // 页面可见时立即刷新，不可见时标记待刷新
+      if (this.isActive()) {
+        this.refreshList()
+      } else {
+        this.pendingRefresh = true
+      }
+      return
     }
-    
-    // 更新用户发布的动态数据
-    updateUserPublishedFeed(id, {
-      isLiked,
-      likeCount,
-      commentCount
+    if (event.type === 'update' && event.feed) {
+      this.applyFeedUpdate(event.feed)
+      return
+    }
+    if (event.type === 'reset') {
+      this.refreshList()
+    }
+  },
+
+  // 将单条动态的最新状态就地合并进列表
+  applyFeedUpdate(feed) {
+    const index = this.data.feedList.findIndex(item => item.id === feed.id)
+    if (index === -1) return
+    this.setData({
+      [`feedList[${index}]`]: {
+        ...this.data.feedList[index],
+        isLiked: feed.isLiked,
+        likeCount: feed.likeCount,
+        commentCount: feed.commentCount
+      }
     })
-    
-    // 更新模拟数据的缓存
-    updateMockFeedData(id, {
-      isLiked,
-      likeCount,
-      commentCount
-    })
+  },
+
+  isActive() {
+    const pages = getCurrentPages()
+    return pages.length > 0 && pages[pages.length - 1] === this
   },
 
   // 检查登录状态
   checkLoginStatus() {
     this.setData({
-      isLoggedIn: checkLogin()
+      isLoggedIn: session.isLoggedIn()
     })
   },
 
@@ -98,31 +97,29 @@ Page({
 
     try {
       const page = isRefresh ? 1 : this.data.page
-      const result = await mockGetFeedList({
+      const result = await feedStore.loadFeedList({
         page,
         pageSize: this.data.pageSize,
         sportType: this.data.currentSportType || undefined
       })
 
-      if (result.code === 0) {
-        let feedList = result.data.list.map(item => ({
-          ...item,
-          createTimeText: relativeTime(item.createTime)
-        }))
+      const feedList = result.list.map(item => ({
+        ...item,
+        createTimeText: relativeTime(item.createTime)
+      }))
 
-        if (isRefresh) {
-          this.setData({
-            feedList,
-            page: 2,
-            hasMore: result.data.hasMore
-          })
-        } else {
-          this.setData({
-            feedList: [...this.data.feedList, ...feedList],
-            page: page + 1,
-            hasMore: result.data.hasMore
-          })
-        }
+      if (isRefresh) {
+        this.setData({
+          feedList,
+          page: 2,
+          hasMore: result.hasMore
+        })
+      } else {
+        this.setData({
+          feedList: [...this.data.feedList, ...feedList],
+          page: page + 1,
+          hasMore: result.hasMore
+        })
       }
     } catch (error) {
       console.error('加载动态失败:', error)
@@ -145,7 +142,7 @@ Page({
 
   // 刷新列表
   async refreshList() {
-    this.setData({ isRefreshing: true })
+    this.setData({ isRefreshing: true, hasMore: true })
     await this.loadFeedList(true)
     wx.stopPullDownRefresh()
   },
@@ -162,6 +159,7 @@ Page({
     const sportType = parseInt(e.currentTarget.dataset.type)
     if (sportType === this.data.currentSportType) return
 
+    // 切换筛选后页码重置、列表清空，再从第一页加载
     this.setData({
       currentSportType: sportType,
       feedList: [],
@@ -175,10 +173,8 @@ Page({
   goToDetail(e) {
     const index = e.currentTarget.dataset.index
     const feed = this.data.feedList[index]
-    // 存储动态数据到 storage，供详情页读取
-    wx.setStorageSync('currentFeedDetail', feed)
     wx.navigateTo({
-      url: `/pages/detail/detail?id=${feed.id}&fromList=true`
+      url: `/pages/detail/detail?id=${feed.id}`
     })
   },
 
@@ -194,19 +190,10 @@ Page({
 
     const index = e.currentTarget.dataset.index
     const feed = this.data.feedList[index]
-    
+
     try {
-      const result = await mockToggleLike(feed.id, feed.isLiked)
-      if (result.code === 0) {
-        const key = `feedList[${index}]`
-        this.setData({
-          [key]: {
-            ...feed,
-            isLiked: !feed.isLiked,
-            likeCount: feed.isLiked ? feed.likeCount - 1 : feed.likeCount + 1
-          }
-        })
-      }
+      // store 会写入服务端权威值并广播，onStoreChange 负责就地更新视图
+      await feedStore.toggleLike(feed.id)
     } catch (error) {
       console.error('点赞失败:', error)
     }

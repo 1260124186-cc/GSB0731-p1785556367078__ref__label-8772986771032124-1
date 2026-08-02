@@ -120,9 +120,14 @@
 │       └── loading.json
 │
 ├── utils/                    # 工具模块
-│   ├── request.js            # 网络请求封装
-│   ├── auth.js               # 用户认证模块
-│   ├── api.js                # API接口封装（含模拟数据）
+│   ├── request.js            # 网络请求封装（wx.request）
+│   ├── auth.js               # 微信登录底层能力（wx.login / getUserProfile / mockLogin）
+│   ├── api.js                # 真实后端接口封装（纯路径+方法，无模拟数据）
+│   ├── mock/
+│   │   └── mockBackend.js    # 模拟后端：内存数据 + 权威读写，接真实后端后可删
+│   ├── feedService.js        # 数据访问层：USE_MOCK 开关切换 mock / 真实接口
+│   ├── feedStore.js          # 动态单一数据源：规范化实体 + 订阅通知 + 动作
+│   ├── sessionStore.js       # 登录会话层：登录校验 + 退出清理
 │   └── util.js               # 通用工具函数
 │
 └── images/                   # 图片资源
@@ -174,10 +179,25 @@
 
 ### 数据同步机制
 
-- 发布动态后自动刷新所有列表
-- 详情页点赞/评论后同步回列表
-- 运动动态列表、我的动态列表、详情页三端数据统一
-- 使用 Storage 进行跨页面数据传递
+采用「单一数据源 + 订阅通知」，替代旧的多页面 Storage 标记互相打补丁：
+
+- 所有动态按 `id` 规范化保存在 `utils/feedStore.js` 的 `entities` 中，是全 App 唯一权威状态。
+- 列表页、详情页、我的动态、个人中心都从同一份数据源读取；点赞、评论、发布都经由 store 的 action 写入并回传服务端权威值。
+- 写操作后 store 通过 `subscribe/emit` 广播变更，各页面就地刷新自己的视图：
+  - 发布成功 → 列表页刷新（新动态置顶）
+  - 详情页点赞/评论 → 返回列表、我的动态即时同步，点赞数与评论数保持一致
+- 评论数量以服务端返回的权威 `commentCount` 为准，不再使用「已加载评论条数」。
+- 退出登录时 `sessionStore.logout()` 联动清理用户产生的数据。
+
+### 切换真实后端
+
+1. 修改 `utils/request.js` 中的 `BASE_URL` 与 `app.js` 中的 `baseUrl` 为实际后端地址。
+2. 将 `utils/feedService.js` 中的 `USE_MOCK` 改为 `false`（动态数据切真实接口）。
+3. 将 `utils/sessionStore.js` 中的 `USE_MOCK` 改为 `false`（登录切真实微信登录换 token）。两个开关相互独立，可组合使用。
+4. 页面与 store 代码无需改动，`utils/mock/mockBackend.js` 可整体删除。
+
+> 会话失效（HTTP 401）由 `utils/request.js` 统一转交 `sessionStore.handleUnauthorized()`，
+> 与主动退出登录走同一套清理逻辑：清登录态 + 广播清理用户动态数据 + 跳转登录页。
 
 ### 网络请求封装
 
@@ -198,25 +218,22 @@ const result = await post('/api/feed/publish', { content: '...' })
 
 1. 修改 `utils/request.js` 中的 `BASE_URL` 为实际的后端API地址
 2. 修改 `app.js` 中的 `baseUrl`
+3. 将 `utils/feedService.js` 中的 `USE_MOCK` 改为 `false`
 
-### 模拟数据说明
+### 数据分层说明
 
-项目当前使用模拟数据进行开发测试，相关函数在 `utils/api.js` 中：
+页面不直接依赖模拟数据，而是通过下面的分层访问：
 
-| 函数 | 说明 |
+| 模块 | 职责 |
 |------|------|
-| `mockGetFeedList()` | 模拟获取动态列表（支持运动类型筛选） |
-| `mockGetFeedDetail()` | 模拟获取动态详情 |
-| `mockGetComments()` | 模拟获取评论列表（支持分页） |
-| `mockPublishFeed()` | 模拟发布动态 |
-| `mockToggleLike()` | 模拟点赞/取消点赞 |
-| `mockAddComment()` | 模拟发表评论 |
-| `getUserPublishedFeeds()` | 获取用户发布的动态列表 |
-| `updateUserPublishedFeed()` | 更新用户发布的动态数据 |
+| `utils/mock/mockBackend.js` | 模拟后端，内存维护动态/评论/点赞的权威状态 |
+| `utils/api.js` | 真实后端接口封装（纯路径 + 方法） |
+| `utils/feedService.js` | 数据访问层，`USE_MOCK` 决定走 mock 还是真实接口，统一拆包 |
+| `utils/feedStore.js` | 单一数据源，规范化实体 + 订阅通知 + 业务动作 |
+| `utils/sessionStore.js` | 登录会话层，登录校验与退出清理 |
 
-**数据缓存机制：**
-- 用户发布的动态存储在 `userPublishedFeeds` 数组中
-- 模拟数据动态的状态缓存在 `mockFeedsCache` 中
-- 确保列表和详情页数据一致性
+**数据一致性保障：**
+- 同一条动态在全 App 只有一份实体（按 `id` 规范化），列表/详情/我的动态共享。
+- 点赞、评论数以模拟后端返回的权威值为准，不再多处各自累加。
 
-接入真实后端时，只需将调用改为对应的真实API即可。
+接入真实后端时，只需把 `USE_MOCK` 关掉并补齐 `api.js` 中对应接口，页面无需改动。

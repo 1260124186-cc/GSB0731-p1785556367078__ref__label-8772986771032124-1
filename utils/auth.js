@@ -44,17 +44,18 @@ function getUserProfile() {
 /**
  * 登录流程
  * 1. 调用wx.login获取code
- * 2. 获取用户信息
+ * 2. 获取用户信息（优先复用调用方在点击手势中已取得的 userInfo，避免二次授权弹窗）
  * 3. 发送到后端换取token
+ * @param {Object} [profile] 调用方已获取的用户信息
  */
-async function login() {
+async function login(profile) {
   try {
     // 获取微信登录code
     const code = await wxLogin()
-    
-    // 获取用户信息
-    const userInfo = await getUserProfile()
-    
+
+    // 复用传入的用户信息；未传入时再自行获取
+    const userInfo = profile || await getUserProfile()
+
     // 发送到后端登录
     const result = await post('/api/user/login', {
       code: code,
